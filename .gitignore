@@ -2,6 +2,10 @@ site/
 audio/
 .claude/
 .DS_Store
-# Recorded Mac voices, for private use only (rebuild with: node make-audio.js)
-audio.js
-names-audio.js
+# the voice tool's downloads and recordings (see voice/README.md)
+voice/env/
+voice/model/
+voice/out/
+voice/ref/
+voice/samples.html
+__pycache__/

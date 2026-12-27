@@ -1,0 +1,3 @@
+encodec ; sys_platform == "never"
+huggingface-hub ; sys_platform == "never"
+setuptools>=78

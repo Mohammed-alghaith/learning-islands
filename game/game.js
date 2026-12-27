@@ -13,13 +13,12 @@ let seed = 7; const rnd = (a = 0, b = 1) => { seed = seed * 16807 % 2147483647; 
 
 /* ---------- saved progress ---------- */
 const bare = n => n.replace(/[\u064B-\u0652\u0670]/g, '').replace(/_/g, ' ');
-const VOICE = typeof CLIPS === 'undefined' ? null : Object.assign(CLIPS, NAME_CLIPS); // null: no recordings, the device's own Arabic voice speaks
-const NOBODY = 'بطل', FIRST = VOICE ? bare(NAMES.b[0]) : NOBODY;
+const VOICE = Object.assign(CLIPS, NAME_CLIPS), NOBODY = 'بطل'; // NOBODY: no child chosen yet
 // one record per child: kids = { name: { level, done, girl } }
-let saved = { mute: false, name: FIRST, kids: {} };
+let saved = { mute: false, name: NOBODY, kids: {} };
 try {
   const old = JSON.parse(localStorage.getItem(GAME.store) || '{}');
-  if (old.kids) saved = { ...saved, ...old }; else if (old.done) { saved.mute = !!old.mute; saved.kids[FIRST] = { level: old.level, done: old.done, girl: false }; } // first version had one child
+  if (old.kids) saved = { ...saved, ...old }; else if (old.done) { saved.mute = !!old.mute; saved.kids[saved.name = bare(NAMES.b[0])] = { level: old.level, done: old.done, girl: false }; } // first version had one child
 } catch { }
 const kid = () => saved.kids[saved.name] ||= { level: 0, done: [], girl: false };
 const loose = n => bare(n).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ''); // forgiving search
@@ -64,19 +63,9 @@ const sfx = {
   horn: () => { tone(392, .32, .09, 'square'); tone(494, .32, .09, 'square'); },
 };
 const clip = name => clips[name] ||= new Promise((ok, no) => ac.decodeAudioData(Uint8Array.from(atob(VOICE[name]), c => c.charCodeAt(0)).buffer, ok, no)).catch(() => { delete clips[name]; return null; });
-const words = k => { // the text behind a clip name
-  const [, t, i] = /^([a-z])(\d+)$/.exec(k) || []; if (t === 'l') return ITEMS[i]?.[1]; if (t === 'w') return ITEMS[i]?.[3]; if (t) return 'يَا ' + NAMES[t][i].replace(/_/g, ' ');
-  if (k === 'champ' && saved.name !== NOBODY) return 'يا ' + saved.name; return kid().girl && LINES_F[k] || LINES[k];
-};
-let queue = []; // kept so the browser does not drop them half-way
-function deviceSpeak(names) {
-  const s = window.speechSynthesis; if (!s) return; if (s.speaking || s.pending) s.cancel(); if (saved.mute) return;
-  const v = s.getVoices().filter(q => /^ar\b/i.test(q.lang)).sort((a, b) => b.localService - a.localService)[0];
-  queue = names.map(words).filter(Boolean).map(t => { const u = new SpeechSynthesisUtterance(t); u.lang = v?.lang || 'ar-SA'; if (v) u.voice = v; u.rate = .85; s.speak(u); return u; });
-}
 async function speak(...names) { // plays clips one after another; a newer call interrupts
   if (!ac) return;
-  if (!VOICE) return deviceSpeak(names); const mine = ++sayId; try { voice?.stop(); } catch { }
+  const mine = ++sayId; try { voice?.stop(); } catch { }
   for (let n of names.filter(q => VOICE[q])) {
     if (kid().girl && VOICE[n + '_f']) n += '_f'; const b = await clip(n); if (mine !== sayId) return; if (!b) continue;
     await new Promise(done => { voice = ac.createBufferSource(); voice.buffer = b; voice.connect(master); voice.onended = done; voice.start(); });
@@ -583,11 +572,11 @@ function controls() {
   const act = $('act'); act.addEventListener('pointerdown', e => { e.preventDefault(); wakeAudio(); input.act = true; action(); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => act.addEventListener(n, () => input.act = false));
   addEventListener('keydown', e => { if (state === 'menu') return; if (/^(Arrow|Space)/.test(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); } if (!e.repeat && e.code === 'Space') action(); keys[e.code] = true; }); addEventListener('keyup', e => keys[e.code] = false);
   const release = () => { for (const k in keys) keys[k] = false; input.x = input.y = 0; input.act = false; id = null; st.hidden = true; }; addEventListener('blur', release);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); ac?.suspend(); if (!VOICE) deviceSpeak([]); } else ac?.resume(); }); addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); ac?.suspend(); } else ac?.resume(); }); addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', resize);
   $('play').onclick = () => { wakeAudio(); startLevel(kid().level); }; $('home').onclick = () => { release(); speak(); menu(); };
   $('hint').onclick = () => { hintT = 7; sfx.get(); if (held) speak('l' + held.id); else if (count?.l) speak('collect', 'l' + count.l.id); };
   if (GAME.count) $('digits').onclick = () => { saved.latin = !saved.latin; save(); menu(); };
-  $('mute').onclick = () => { wakeAudio(); saved.mute = !saved.mute; save(); master.gain.value = saved.mute ? 0 : 1; if (saved.mute && !VOICE) deviceSpeak([]); show(); };
+  $('mute').onclick = () => { wakeAudio(); saved.mute = !saved.mute; save(); master.gain.value = saved.mute ? 0 : 1; show(); };
   $('next').onclick = () => { release(); if (level + 1 < LEVELS) startLevel(level + 1); else { kid().level = 0; save(); menu(`${kid().girl ? 'أنتِ بطلة' : 'أنت بطل'} يا ${saved.name}!`); speak('congrats', voiceName(), 'finish'); sfx.win(); for (let i = 0; i < 6; i++) after(i * .5, () => burst({ x: (Math.random() - .5) * 12, y: 3, z: 4 }, 34, 11)); } };
 }
 
@@ -616,7 +605,7 @@ let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = Math.
     camera.position.set(0, 7, 20); resize(); controls(); picker(); $('msg').remove();
     const boot = d => { if (d?.playing) startLevel(d.level); else menu(); }; const hot = window.claude?.hot; hot?.snapshot?.(() => ({ playing: state !== 'menu', level })); hot?.ready ? hot.ready(boot) : boot(hot?.data);
     if (!letters.length && state === 'menu' && !$('groups').children.length) menu();
-    if (!VOICE && !Object.keys(saved.kids).some(n => n !== NOBODY) && state === 'menu') $('player').click(); // first visit: ask who is playing
+    if (!Object.keys(saved.kids).some(n => n !== NOBODY) && state === 'menu') $('player').click(); // first visit: ask who is playing
     requestAnimationFrame(frame);
   } catch (e) { console.error(e); ($('msg') || document.body).textContent = 'تعذّر تشغيل اللعبة على هذا الجهاز. جرّب متصفحًا آخر.'; }
 })();
