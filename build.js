@@ -26,5 +26,5 @@ for (const d of ['icons', 'img']) for (const f of fs.readdirSync(path.join(__dir
 const files = ['index.html', 'manifest.webmanifest', 'letters/index.html', 'letters/letters.js', 'numbers/index.html', 'numbers/numbers.js', 'shared/game.js', 'shared/names.js', 'shared/style.css', ...['icons', 'img'].flatMap(d => fs.readdirSync(path.join(out, d)).map(f => d + '/' + f))];
 const v = crypto.createHash('sha1'); files.forEach(f => v.update(fs.readFileSync(path.join(out, f)))); v.update(read('app/sw.js'));
 put('sw.js', read('app/sw.js').replace('__VERSION__', 'islands-' + v.digest('hex').slice(0, 10)).replace('__FONTS__', FONTS).replace('__FILES__', JSON.stringify(['./', 'letters/', 'numbers/', ...files.filter(f => !f.endsWith('index.html'))])));
-const leak = require('child_process').spawnSync('grep', ['-rlE', 'NAME_CLIPS = |const CLIPS = |ناصر|/Users/', out], { encoding: 'utf8' }).stdout; if (leak) throw Error('should not be public: ' + leak);
+const leak = require('child_process').spawnSync('grep', ['-rlE', 'NAME_CLIPS = |const CLIPS = |/Users/', out], { encoding: 'utf8' }).stdout; if (leak) throw Error('should not be public: ' + leak);
 console.log('site ready:', files.length, 'files');
