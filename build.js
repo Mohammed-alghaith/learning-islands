@@ -9,13 +9,14 @@ const head = up => `<link rel="manifest" href="${up}/manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="جزر التعلّم">
 <link rel="apple-touch-icon" href="${up}/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="${up}/icons/icon-192.png">
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('${up}/sw.js', { scope: '${up}/' });</script>`;
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('${up}/sw.js', { scope: '${up}/' }));</script>`;
 const swap = (s, a, b) => { if (!s.includes(a)) throw Error('missing in page: ' + a); return s.replace(a, b); };
 const FONTS = read('app/index.html').match(/https:\/\/fonts\.googleapis\.com[^"]+/)[0];
+const THREE_JS = read('app/sw.js').match(/https:\/\/cdnjs[^']+/)[0];
 for (const [dir, from, data] of [['letters', 'game', 'letters.js'], ['numbers', 'numbers', 'numbers.js']]) {
   let h = read(from + '/index.html');
   h = h.replace(/<meta name="claude:search"[^>]*>/, head('..')).replace(/https:\/\/fonts\.googleapis\.com[^"]+/, FONTS);
-  h = swap(h, 'href="style.css"', 'href="../shared/style.css"'); h = swap(h, 'src="names-audio.js"', 'src="../shared/names-audio.js"');
+  h = swap(h, 'href="style.css"', 'href="../shared/style.css"'); h = swap(h, "'names-audio.js'", "'../shared/names-audio.js'");
   h = swap(h, 'src="names.js"', 'src="../shared/names.js"'); h = swap(h, 'src="game.js"', 'src="../shared/game.js"'); h = swap(h, '<script src="https://cdnjs', '<script crossorigin src="https://cdnjs');
   h = swap(h, '<div id="groups"></div>', '<div id="groups"></div>\n  <a id="hub" class="round" href="../" aria-label="كل الألعاب"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M6 10v10h12V10"/></svg></a>');
   put(dir + '/index.html', h); for (const f of [data, 'audio.js']) put(dir + '/' + f, read(from + '/' + f));
@@ -25,5 +26,5 @@ put('index.html', swap(read('app/index.html'), '<!--pwa:.-->', head('.'))); put(
 for (const d of ['icons', 'img']) for (const f of fs.readdirSync(path.join(__dirname, 'app', d))) put(`${d}/${f}`, fs.readFileSync(path.join(__dirname, 'app', d, f)));
 const files = ['index.html', 'manifest.webmanifest', 'letters/index.html', 'letters/letters.js', 'letters/audio.js', 'numbers/index.html', 'numbers/numbers.js', 'numbers/audio.js', 'shared/game.js', 'shared/names.js', 'shared/names-audio.js', 'shared/style.css', ...['icons', 'img'].flatMap(d => fs.readdirSync(path.join(out, d)).map(f => d + '/' + f))];
 const v = crypto.createHash('sha1'); files.forEach(f => v.update(fs.readFileSync(path.join(out, f)))); v.update(read('app/sw.js'));
-put('sw.js', read('app/sw.js').replace('__VERSION__', 'islands-' + v.digest('hex').slice(0, 10)).replace('__FONTS__', FONTS).replace('__FILES__', JSON.stringify(['./', 'letters/', 'numbers/', ...files.filter(f => !f.endsWith('index.html'))])));
+put('sw.js', read('app/sw.js').replace('__VERSION__', 'islands-' + v.digest('hex').slice(0, 10)).replace('__FONTS__', FONTS).replace('__FILES__', JSON.stringify({ ...Object.fromEntries(files.map(f => [f === 'index.html' ? './' : f.replace('index.html', ''), fs.statSync(path.join(out, f)).size])), [THREE_JS]: 603445 })));
 console.log('site ready:', files.length, 'files');

@@ -13,7 +13,7 @@ let seed = 7; const rnd = (a = 0, b = 1) => { seed = seed * 16807 % 2147483647; 
 
 /* ---------- saved progress ---------- */
 const bare = n => n.replace(/[\u064B-\u0652\u0670]/g, '').replace(/_/g, ' ');
-const VOICE = Object.assign(CLIPS, NAME_CLIPS), NOBODY = 'بطل'; // NOBODY: no child chosen yet
+const VOICE = {}, NOBODY = 'بطل'; // NOBODY: no child chosen yet
 // one record per child: kids = { name: { level, done, girl } }
 let saved = { mute: false, name: NOBODY, kids: {} };
 try {
@@ -63,9 +63,19 @@ const sfx = {
   horn: () => { tone(392, .32, .09, 'square'); tone(494, .32, .09, 'square'); },
 };
 const clip = name => clips[name] ||= new Promise((ok, no) => ac.decodeAudioData(Uint8Array.from(atob(VOICE[name]), c => c.charCodeAt(0)).buffer, ok, no)).catch(() => { delete clips[name]; return null; });
+let voiceIn = false, voiceReady; // the recordings load behind the menu, so the first screen comes up quickly
+function loadVoice() {
+  let n = 0; const get = src => new Promise(ok => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = () => { bar(++n / VOICE_FILES.length, .4); ok(); }; document.body.append(s); });
+  voiceReady = Promise.all(VOICE_FILES.map(get)).then(() => { Object.assign(VOICE, typeof CLIPS === 'undefined' ? {} : CLIPS, typeof NAME_CLIPS === 'undefined' ? {} : NAME_CLIPS); voiceIn = true; });
+}
+async function begin(n) { // start a level from the menu; a child needs the voice, so wait for it behind the loader
+  wakeAudio(); if (!voiceIn) { bar(.1, 0); $('load').hidden = false; setTimeout(() => $('load').hidden || bar(.45, 6), 50); await Promise.race([voiceReady, new Promise(r => setTimeout(r, 15000))]); $('load').hidden = true; }
+  startLevel(n);
+}
 async function speak(...names) { // plays clips one after another; a newer call interrupts
   if (!ac) return;
   const mine = ++sayId; try { voice?.stop(); } catch { }
+  if (!voiceIn) { await voiceReady; if (mine !== sayId) return; }
   for (let n of names.filter(q => VOICE[q])) {
     if (kid().girl && VOICE[n + '_f']) n += '_f'; const b = await clip(n); if (mine !== sayId) return; if (!b) continue;
     await new Promise(done => { voice = ac.createBufferSource(); voice.buffer = b; voice.connect(master); voice.onended = done; voice.start(); });
@@ -153,15 +163,17 @@ function bake(group) { // join all still scenery of a group into one mesh: one d
   const g = new T.BufferGeometry(); [['position', P], ['normal', N], ['color', C]].forEach(([k, a]) => g.setAttribute(k, new T.Float32BufferAttribute(a, 3))); g.setIndex(I);
   const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = true; scene.add(m);
 }
-function buildWorld() {
+// Heavy work is cut into pieces: draw what exists so far (which also prepares its shaders), move the bar, let the page breathe
+const breath = v => { renderer?.render(scene, camera); bar(v); return new Promise(r => { const t = setTimeout(r, 150); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r); }); }); };
+async function buildWorld() {
   renderer = new T.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; document.body.prepend(renderer.domElement);
-  scene = new T.Scene(); scene.fog = new T.Fog('#c9efff', 110, 460); camera = new T.PerspectiveCamera(52, 1, .5, 900);
+  scene = new T.Scene(); scene.fog = new T.Fog('#c9efff', 110, 460); camera = new T.PerspectiveCamera(52, 1, .5, 900); camera.position.set(0, 7, 20); resize();
   scene.background = texture((g, w, h) => { const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#2fa8ee'); k.addColorStop(.55, '#c9efff'); k.addColorStop(1, '#fff3cf'); g.fillStyle = k; g.fillRect(0, 0, w, h); }, 16, 256);
   scene.add(new T.HemisphereLight('#ffffff', '#dcebc8', .62));
   sun = new T.DirectionalLight('#fff0cc', .5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const s = sun.shadow.camera; s.left = s.bottom = -26; s.right = s.top = 26; s.far = 110; sun.shadow.bias = -.002; sun.shadow.normalBias = .05; scene.add(sun, sun.target);
   const water = flat(scene, 0, 800, '#19b4e6', -1.200); water.position.x = SKY.x; water.receiveShadow = false;
-  ISLES.forEach(buildIsle); buildBridge(); buildGate();
+  await breath(.55); buildIsle(ISLES[0], 0); await breath(.65); buildIsle(ISLES[1], 1); await breath(.75); buildBridge(); buildGate(); await breath(.82);
   for (let i = 0; i < 26; i++) { const g = new T.Group(); g.position.set(rnd(-160, 350), rnd(30, 62), rnd(-230, 200)); scene.add(g); const m = new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#8899aa' }); for (let j = 0; j < 4; j++) ball(rnd(2.500, 4.800), m, j * 3.600 - 5.400, rnd(-.4, .7), rnd(-1, 1), g, 1, .7, 1).castShadow = false; clouds.push(g); }
 }
 const flat = (parent, r1, r2, c, y, seg = 72) => { const m = new T.Mesh(r1 ? new T.RingGeometry(r1, r2, seg) : new T.CircleGeometry(r2, seg), mat(c)); m.rotation.x = -TAU / 4; m.position.y = y; m.receiveShadow = true; parent.add(m); return m; };
@@ -436,7 +448,7 @@ function menu(title = GAME.title) {
   clearLevel(); state = 'menu'; isle = ISLES[0]; dress(); $('name').textContent = saved.name; Object.assign(me, { x: 0, y: 0, z: 9, yaw: 0, v: 0 }); $('title').textContent = title;
   const dot = n => kid().done.includes(n) ? '<b class="on"></b>' : n % 2 && !kid().done.includes(n - 1) ? '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : '<b></b>';
   $('groups').innerHTML = Array.from({ length: LEVELS / 2 }, (_, g) => `<button class="${kid().level >> 1 === g ? 'cur' : ''}"><em>${[0, 1, 2, 3].map(i => `<i style="color:${COLORS[i]}">${sym(g * 4 + i)}</i>`).join('')}</em><span>${dot(g * 2)}${dot(g * 2 + 1)}</span></button>`).join('');
-  [...$('groups').children].forEach((b, g) => b.onclick = () => { wakeAudio(); startLevel(g * 2); }); show();
+  [...$('groups').children].forEach((b, g) => b.onclick = () => begin(g * 2)); show();
 }
 function place(s, l) {
   l.st = 'placed'; s.done = true; held = null; scene.remove(l.block); s.g.add(l.block); l.block.position.set(0, 1.280, 1.100); l.block.rotation.set(0, 0, 0); l.block.scale.setScalar(1); l.t = 0; hintT = idleT = 0;
@@ -573,7 +585,7 @@ function controls() {
   addEventListener('keydown', e => { if (state === 'menu') return; if (/^(Arrow|Space)/.test(e.code)) { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); } if (!e.repeat && e.code === 'Space') action(); keys[e.code] = true; }); addEventListener('keyup', e => keys[e.code] = false);
   const release = () => { for (const k in keys) keys[k] = false; input.x = input.y = 0; input.act = false; id = null; st.hidden = true; }; addEventListener('blur', release);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); ac?.suspend(); } else ac?.resume(); }); addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', resize);
-  $('play').onclick = () => { wakeAudio(); startLevel(kid().level); }; $('home').onclick = () => { release(); speak(); menu(); };
+  $('play').onclick = () => begin(kid().level); $('home').onclick = () => { release(); speak(); menu(); };
   $('hint').onclick = () => { hintT = 7; sfx.get(); if (held) speak('l' + held.id); else if (count?.l) speak('collect', 'l' + count.l.id); };
   if (GAME.count) $('digits').onclick = () => { saved.latin = !saved.latin; save(); menu(); };
   $('mute').onclick = () => { wakeAudio(); saved.mute = !saved.mute; save(); master.gain.value = saved.mute ? 0 : 1; show(); };
@@ -598,14 +610,16 @@ function picker() {
 let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt > 0) step(dt); renderer.render(scene, camera); }
 (async () => {
   try {
-    await Promise.race([Promise.all([500, 700].map(w => document.fonts.load(`${w} 60px "Noto Naskh Arabic"`, 'أبت'))), new Promise(r => setTimeout(r, 4000))]).catch(() => { });
-    buildWorld(); buildHero(); buildBits();
+    bar(.5); await Promise.race([fontCss.then(() => Promise.all([500, 700].map(w => document.fonts.load(`${w} 60px "Noto Naskh Arabic"`, 'أبت')))), new Promise(r => setTimeout(r, 4000))]).catch(() => { });
+    await buildWorld(); buildHero(); buildBits(); await breath(.88);
     guide = new T.Group(); const tip = mesh(new T.ConeGeometry(.5, .9, 4), new T.MeshBasicMaterial({ color: '#ff3d7f' }), 0, 0, .3, guide); tip.rotation.x = TAU / 4; box(.32, .3, .8, new T.MeshBasicMaterial({ color: '#ff3d7f' }), 0, 0, -.4, guide, .08); scene.add(guide);
     beam = new T.Mesh(new T.CylinderGeometry(1.300, 1.300, 18, 24, 1, true), new T.MeshBasicMaterial({ color: '#fff27a', transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false })); scene.add(beam);
-    camera.position.set(0, 7, 20); resize(); controls(); picker(); $('msg').remove();
+    const warm = new T.Group(), sign = new T.Sprite(new T.SpriteMaterial({ map: letterTex('أ', '#fff') })); warm.add(letterBlock('أ', '#ff5a4e'), sign); warm.position.set(0, 4, 8); warm.userData.wheels = []; VEHICLES.heli(warm, '#ff5a4e'); scene.add(warm); // first letter and first ride appear without a hitch
+    await breath(.94); dropTree(warm); controls(); picker();
     const boot = d => { if (d?.playing) startLevel(d.level); else menu(); }; const hot = window.claude?.hot; hot?.snapshot?.(() => ({ playing: state !== 'menu', level })); hot?.ready ? hot.ready(boot) : boot(hot?.data);
     if (!letters.length && state === 'menu' && !$('groups').children.length) menu();
+    step(.001); await breath(1); $('load').hidden = true; loadVoice();
     if (!Object.keys(saved.kids).some(n => n !== NOBODY) && state === 'menu') $('player').click(); // first visit: ask who is playing
     requestAnimationFrame(frame);
-  } catch (e) { console.error(e); ($('msg') || document.body).textContent = 'تعذّر تشغيل اللعبة على هذا الجهاز. جرّب متصفحًا آخر.'; }
+  } catch (e) { console.error(e); $('load').hidden = false; failed('تعذّر تشغيل اللعبة على هذا الجهاز. جرّب متصفحًا آخر.'); }
 })();

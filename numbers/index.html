@@ -5,11 +5,21 @@
 <title>جزيرة الأرقام</title>
 <meta name="claude:search" content="Number Island, a 3D cartoon game in Arabic for children around 5 to 6 learning the numbers 1 to 20. The child finds hidden numbers on a desert island and carries each to its matching shape, then unlocks a rainbow bridge to a snow island to collect and count the right amount. Rounds win a car, plane, fire truck or helicopter. Children pick a name that is spoken aloud. Touch or keyboard.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;800&family=Noto+Naskh+Arabic:wght@500;700&display=swap">
+<script>const fontCss = new Promise(ok => window.fontsIn = ok);</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;800&family=Noto+Naskh+Arabic:wght@500;700&display=swap" media="print" onload="this.media='all';fontsIn()" onerror="fontsIn()">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<p id="msg">لحظة، الجزيرة تستعد…</p>
+<div id="load" role="progressbar" aria-label="لحظة، الجزيرة تستعد" aria-valuemin="0" aria-valuemax="100">
+  <div><b>١</b><b>٢</b><b>٣</b></div><span><i></i></span><p id="msg">لحظة، الجزيرة تستعد…</p>
+</div>
+<script>
+const VOICE_FILES = ['audio.js', 'names-audio.js']; // big, so game.js fetches them once the menu is up
+const bar = (v, secs = .4) => { const s = document.getElementById('load'); s.style.setProperty('--v', v); s.style.setProperty('--t', secs + 's'); s.setAttribute('aria-valuenow', Math.round(v * 100)); };
+const failed = text => { const s = document.getElementById('load'); s.className = 'off'; document.getElementById('msg').textContent = text; s.onclick = () => location.reload(); };
+requestAnimationFrame(() => requestAnimationFrame(() => bar(.4, 6))); // creeps while the engine downloads
+</script>
 <div id="hud" hidden>
   <div id="slots"></div>
   <div id="lives" role="img"></div>
@@ -35,11 +45,9 @@
 </dialog>
 <button id="digits" hidden aria-label="شكل الأرقام"></button>
 <button id="mute" class="round" aria-label="الصوت" hidden></button>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onload="bar(.45)" onerror="failed('لا يوجد إنترنت. اضغط هنا لنحاول مرة أخرى')"></script>
 <script src="numbers.js"></script>
-<script src="audio.js"></script>
 <script src="names.js"></script>
-<script src="names-audio.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
