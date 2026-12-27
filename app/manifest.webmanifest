@@ -1,0 +1,12 @@
+{
+  "id": "./", "name": "جزر التعلّم", "short_name": "جزر التعلّم",
+  "description": "لعبتان ثلاثيتا الأبعاد للأطفال: جزيرة الحروف وجزيرة الأرقام.",
+  "lang": "ar", "dir": "rtl", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "any",
+  "theme_color": "#2fa8ee", "background_color": "#2fa8ee", "categories": ["education", "games", "kids"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

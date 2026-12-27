@@ -1,0 +1,7 @@
+site/
+audio/
+.claude/
+.DS_Store
+# Recorded Mac voices, for private use only (rebuild with: node make-audio.js)
+audio.js
+names-audio.js
